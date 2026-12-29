@@ -61,6 +61,39 @@ func setup(t *testing.T) Options {
 	return Options{Source: source, Exports: exports, Month: time.September, Year: 2026}
 }
 
+var exportFields = []string{"ФИО", "Номер ИД", "Переданная на принудительное исполнение сумма", "Взыскатель", "д.р.", "Номер дела"}
+
+func TestUpdatedExportHeaders(t *testing.T) {
+	opt := setup(t)
+	ctx := context.Background()
+	path := filepath.Join(opt.Exports, "Новая выгрузка.xlsx")
+	fields := []string{"Дата рождения", "Переданная на принудительное исполнение сумма (ОД)", "Номер ИД", "Переданная на принудительное исполнение сумма (общая)", "ФИО"}
+	row := []any{"14.03.1982", 99, "НОВЫЙ ИД", 200, "Новый Должник"}
+	fixture(t, path, fields, [][]any{row})
+	fixture(t, opt.Source, SourceFields, [][]any{
+		{"ИП-1", 45000, "Иванов Иван Иванович", 100.25, "АО", "A", "Д-1", "ОСП", 44900, 44901, 45030, nil, nil, nil},
+		{"ИП-2", 45000, "Новый Должник", 200, "АО", "НОВЫЙ ИД", "Д-2", "ОСП", 44900, 44901, 45030, nil, nil, nil},
+	})
+	if err := CheckExport(ctx, path, false); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Run(ctx, opt, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Found != 2 {
+		t.Fatalf("ожидались совпадения в старой и новой выгрузках, найдено %d", result.Found)
+	}
+	fixture(t, path, append(fields, "д.р."), [][]any{row})
+	if err := CheckExport(ctx, path, false); err == nil || !strings.Contains(err.Error(), "повторяется обязательный столбец «Дата рождения»") {
+		t.Fatalf("ожидалась ошибка дублирования даты рождения, получено %v", err)
+	}
+	fixture(t, path, fields[1:], [][]any{row[1:]})
+	if err := CheckExport(ctx, path, false); err == nil || !strings.Contains(err.Error(), "нет столбца «Дата рождения»") {
+		t.Fatalf("ожидалась ошибка отсутствия даты рождения, получено %v", err)
+	}
+}
+
 func TestOptionalOutputs(t *testing.T) {
 	for _, analytics := range []bool{false, true} {
 		for _, cases := range []bool{false, true} {

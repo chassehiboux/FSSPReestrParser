@@ -237,6 +237,18 @@ func scanBook(ctx context.Context, filename string, visit func(int, []value, boo
 	return nil
 }
 
+func exportHeaders(row []value) (map[string]int, error) {
+	for i := range row {
+		switch row[i].Text {
+		case "Переданная на принудительное исполнение сумма":
+			row[i].Text = exportAmount
+		case "д.р.":
+			row[i].Text = exportBirth
+		}
+	}
+	return headers(row, []string{"ФИО", "Номер ИД", exportAmount, exportBirth})
+}
+
 func headers(row []value, required []string) (map[string]int, error) {
 	cols := map[string]int{}
 	for i, v := range row {

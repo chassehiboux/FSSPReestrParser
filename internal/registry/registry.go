@@ -24,7 +24,13 @@ var initiation []byte
 var termination []byte
 
 var SourceFields = []string{"Регистрационный номер ИП", "Дата возбуждения", "Должник", "Сумма долга", "Взыскатель", "Номер ИД", "Номер дела", "Подразделение ОСП", "Дата вступления решения в законную силу", "Дата выдачи ИД", "Дата завершения ИП", "Подпункт", "Пункт", "Статья"}
-var exportFields = []string{"ФИО", "Номер ИД", "Переданная на принудительное исполнение сумма", "Взыскатель", "д.р.", "Номер дела"}
+
+const (
+	exportAmount = "Переданная на принудительное исполнение сумма (общая)"
+	exportBirth  = "Дата рождения"
+)
+
+var exportKeys = []string{"ФИО", "Номер ИД", exportAmount}
 var StageNames = []string{
 	"Сверка исходного файла с выгрузкой ОВЗИД",
 	"Создание реестра возбуждения по строкам с найденной д.р.",
@@ -275,8 +281,7 @@ func CheckExport(ctx context.Context, path string, _ bool) error {
 	err := scanBook(ctx, path, func(_ int, row []value, _ bool) error {
 		if !found {
 			found = true
-			required := []string{"ФИО", "Номер ИД", "Переданная на принудительное исполнение сумма", "д.р."}
-			_, err := headers(row, required)
+			_, err := exportHeaders(row)
 			return err
 		}
 		for _, v := range row {
@@ -388,7 +393,6 @@ func Run(ctx context.Context, opt Options, emit func(Event)) (result Result, err
 	wantedByCase := map[key]*birthInfo{}
 	sourceKeys := []string{"Должник", "Номер ИД", "Сумма долга"}
 	sourceCaseKeys := []string{"Должник", "Номер дела", "Сумма долга"}
-	exportCaseKeys := exportFields[:3]
 	err = scanBook(ctx, sourcePath, func(_ int, row []value, date1904 bool) error {
 		if sourceCols == nil {
 			var e error
@@ -475,8 +479,7 @@ func Run(ctx context.Context, opt Options, emit func(Event)) (result Result, err
 		e = scanBook(ctx, file, func(_ int, row []value, date1904 bool) error {
 			if cols == nil {
 				var e error
-				required := []string{"ФИО", "Номер ИД", "Переданная на принудительное исполнение сумма", "д.р."}
-				cols, e = headers(row, required)
+				cols, e = exportHeaders(row)
 				return e
 			}
 			empty := true
@@ -493,11 +496,9 @@ func Run(ctx context.Context, opt Options, emit func(Event)) (result Result, err
 			if result.ReadRows%2000 == 0 {
 				reportRead()
 			}
-			v := at(row, cols["д.р."])
-			if k, ok := makeKey(row, cols, exportFields[:3]); ok {
+			v := at(row, cols[exportBirth])
+			if k, ok := makeKey(row, cols, exportKeys); ok {
 				addMatches(k, lookup, wanted, v, date1904)
-			}
-			if k, ok := makeKey(row, cols, exportCaseKeys); ok {
 				addMatches(k, caseLookup, wantedByCase, v, date1904)
 			}
 			return nil
